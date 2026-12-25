@@ -337,8 +337,9 @@ GOTO :EOF
 		CALL :SignFile !PACKAGE_ROOT_DIR!!DRIVER_NAME!.cab sha256
 		IF !BUILD_ERRORLEVEL! NEQ 0 GOTO :EOF
 
-		ECHO Submit package to microsoft and place result in package folder
-		PAUSE
+		:: Submit cab file to microsoft and place the signed result in the package folder
+		CALL :SubmitDriver
+		IF !BUILD_ERRORLEVEL! NEQ 0 GOTO CMDERROR
 
 		:: Post-sign everything with SHA1 to allow win7 to work
 		CALL :SignFile !PACKAGE_BIN_DIR!Debug\x86\!DRIVER_NAME!.sys sha1
@@ -383,6 +384,21 @@ GOTO :EOF
 
 	GOTO :EOF
 )
+GOTO :EOF
+
+:SubmitDriver
+	CALL submit.bat "!PACKAGE_ROOT_DIR!!DRIVER_NAME!.cab" "!DRIVER_NAME!" "!PACKAGE_BIN_DIR!"
+	SET _SUBMIT_RESULT_=!ERRORLEVEL!
+	IF !_SUBMIT_RESULT_! EQU 0 GOTO :EOF
+
+	:: No credentials on this machine, so the submission must be done by hand
+	IF !_SUBMIT_RESULT_! EQU 3 (
+		ECHO Submit package to microsoft and place result in package folder
+		PAUSE
+		GOTO :EOF
+	)
+	ECHO [SubmitDriver] submission failed.
+	SET BUILD_ERRORLEVEL=1
 GOTO :EOF
 
 :Package_Bin

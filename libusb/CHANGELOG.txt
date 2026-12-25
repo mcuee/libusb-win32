@@ -1,3 +1,7 @@
+V1.4.0.3 (12/25/2026) - RELEASE
+==============================================
+* Fix dependency on Visual C++ Redistributable: https://github.com/mcuee/libusb-win32/issues/81
+
 V1.4.0.2 (01/09/2026) - RELEASE
 ==============================================
 * Fix problems with INF file for win11 certification
