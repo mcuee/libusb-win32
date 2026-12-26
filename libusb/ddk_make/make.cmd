@@ -52,11 +52,13 @@ IF /I "!_PACKAGE_TYPE_!" EQU "cleanpackage" (
 	GOTO CMDEXIT
 )
 IF /I "!_PACKAGE_TYPE_!" EQU "all" (
+	CALL :LoadArguments 1 %*
 	CALL :Build_Binaries %*
 	IF !BUILD_ERRORLEVEL! NEQ 0 GOTO CMDERROR
 	GOTO CMDEXIT
 )
 IF /I "!_PACKAGE_TYPE_!" EQU "bin" (
+	CALL :LoadArguments 1 %*
 	CALL :Build_Binaries %*
 	IF !BUILD_ERRORLEVEL! NEQ 0 GOTO CMDERROR
 	GOTO CMDEXIT
@@ -88,7 +90,12 @@ IF /I "%~1" EQU "packagesetup" (
 )
 
 IF /I "%~1" EQU "signfile" (
-	CALL :SignFile %2
+	CALL :LoadArguments 2 %*
+	CALL :SetDDK "!CMDVAR_WINDDK_DIR!"
+	IF !BUILD_ERRORLEVEL! NEQ 0 GOTO CMDERROR
+	:: Use the test certificate unless another certificate was specified
+	IF /I "!CMDVAR_CERT_FILE!" EQU "!CERT_FILE!" SET CMDVAR_TESTSIGNING=on
+	CALL :SignFile "%~2" sha256
 	IF !BUILD_ERRORLEVEL! NEQ 0 GOTO CMDERROR
 	GOTO CMDEXIT
 )
@@ -190,8 +197,10 @@ GOTO CMDEXIT
 	)
 	
 	IF /I "!CMDVAR_TESTSIGNING!" EQU "on" (
-		IF EXIST !DRIVER_NAME!.sys CALL :SignFile !DRIVER_NAME!.sys
-		IF EXIST !DRIVER_NAME!.dll CALL :SignFile !DRIVER_NAME!.dll
+		IF EXIST "!BUILD_DIR!!DRIVER_NAME!.sys" CALL :SignFile "!BUILD_DIR!!DRIVER_NAME!.sys" sha256
+		IF !BUILD_ERRORLEVEL! NEQ 0 GOTO :EOF
+		IF EXIST "!BUILD_DIR!!DRIVER_NAME!.dll" CALL :SignFile "!BUILD_DIR!!DRIVER_NAME!.dll" sha256
+		IF !BUILD_ERRORLEVEL! NEQ 0 GOTO :EOF
 	)
 
 	CALL :ClearError
@@ -291,6 +300,11 @@ GOTO :EOF
 	CALL :CheckPackaging
 	IF !BUILD_ERRORLEVEL! NEQ 0 GOTO CMDERROR
 
+	IF /I "!CMDVAR_SIGNFILE!" EQU "true" IF /I "!CMDVAR_TESTSIGNING!" EQU "on" (
+		ECHO signfile=true and testsigning=on can not be combined.
+		GOTO CMDERROR
+	)
+
 	CALL :SafeCleanDir "!PACKAGE_ROOT_DIR!"
 	IF !ERRORLEVEL! NEQ 0 GOTO :EOF
 	
@@ -306,24 +320,19 @@ GOTO :EOF
 	CALL :Build_Binaries %*
 	IF !BUILD_ERRORLEVEL! NEQ 0 GOTO CMDERROR
 
+	:: Make test signed driver package (binaries are already signed, but the CAT file must be too)
+	IF /I "!CMDVAR_TESTSIGNING!" EQU "on" (
+		CALL :MakeCatalogs "7_X86,7_X64,8_X86,8_X64,10_X86,10_X64,10_RS3_ARM64"
+		IF !BUILD_ERRORLEVEL! NEQ 0 GOTO CMDERROR
+		CALL :SignFile "!PACKAGE_BIN_DIR!Debug\!DRIVER_NAME!.cat" sha256
+		IF !BUILD_ERRORLEVEL! NEQ 0 GOTO CMDERROR
+		CALL :SignFile "!PACKAGE_BIN_DIR!Release\!DRIVER_NAME!.cat" sha256
+		IF !BUILD_ERRORLEVEL! NEQ 0 GOTO CMDERROR
+	)
+
 	:: Make package for microsoft upload
 	IF /I "!CMDVAR_SIGNFILE!" EQU "true" (
-		CALL :TagEnv "libusb0.inf.in" "!PACKAGE_BIN_DIR!Debug\!DRIVER_NAME!.inf"
-		IF !BUILD_ERRORLEVEL! NEQ 0 GOTO CMDERROR
-		CALL :SafeCopy "!PACKAGE_BIN_DIR!Debug\!DRIVER_NAME!.inf" "!PACKAGE_BIN_DIR!Release\!DRIVER_NAME!.inf"
-		IF !BUILD_ERRORLEVEL! NEQ 0 GOTO CMDERROR
-
-		:: Verify INF file
-		infverif /h "!PACKAGE_BIN_DIR!Release\!DRIVER_NAME!.inf"
-		IF !ERRORLEVEL! NEQ 0 SET BUILD_ERRORLEVEL=1
-		IF !BUILD_ERRORLEVEL! NEQ 0 GOTO CMDERROR
-
-		:: Create CAT file for submission
-		inf2cat /os:7_X86,7_X64,8_X86,8_X64,10_X86,10_X64 /driver:!PACKAGE_BIN_DIR!Debug
-		IF !ERRORLEVEL! NEQ 0 SET BUILD_ERRORLEVEL=1
-		IF !BUILD_ERRORLEVEL! NEQ 0 GOTO CMDERROR
-		inf2cat /os:7_X86,7_X64,8_X86,8_X64,10_X86,10_X64 /driver:!PACKAGE_BIN_DIR!Release
-		IF !ERRORLEVEL! NEQ 0 SET BUILD_ERRORLEVEL=1
+		CALL :MakeCatalogs "7_X86,7_X64,8_X86,8_X64,10_X86,10_X64"
 		IF !BUILD_ERRORLEVEL! NEQ 0 GOTO CMDERROR
 
 		:: Create CAB file for submission
@@ -386,6 +395,29 @@ GOTO :EOF
 )
 GOTO :EOF
 
+::
+:: Creates the INF and (unsigned) CAT files for the debug and release packages
+:: params = inf2cat_os_list
+::
+:MakeCatalogs
+	CALL :TagEnv "libusb0.inf.in" "!PACKAGE_BIN_DIR!Debug\!DRIVER_NAME!.inf"
+	IF !BUILD_ERRORLEVEL! NEQ 0 GOTO :EOF
+	CALL :SafeCopy "!PACKAGE_BIN_DIR!Debug\!DRIVER_NAME!.inf" "!PACKAGE_BIN_DIR!Release\!DRIVER_NAME!.inf"
+	IF !BUILD_ERRORLEVEL! NEQ 0 GOTO :EOF
+
+	:: Verify INF file
+	infverif /h "!PACKAGE_BIN_DIR!Release\!DRIVER_NAME!.inf"
+	IF !ERRORLEVEL! NEQ 0 SET BUILD_ERRORLEVEL=1
+	IF !BUILD_ERRORLEVEL! NEQ 0 GOTO :EOF
+
+	:: Create CAT files
+	inf2cat /os:%~1 /driver:!PACKAGE_BIN_DIR!Debug
+	IF !ERRORLEVEL! NEQ 0 SET BUILD_ERRORLEVEL=1
+	IF !BUILD_ERRORLEVEL! NEQ 0 GOTO :EOF
+	inf2cat /os:%~1 /driver:!PACKAGE_BIN_DIR!Release
+	IF !ERRORLEVEL! NEQ 0 SET BUILD_ERRORLEVEL=1
+GOTO :EOF
+
 :SubmitDriver
 	CALL submit.bat "!PACKAGE_ROOT_DIR!!DRIVER_NAME!.cab" "!DRIVER_NAME!" "!PACKAGE_BIN_DIR!"
 	SET _SUBMIT_RESULT_=!ERRORLEVEL!
@@ -421,6 +453,10 @@ GOTO :EOF
 	CALL :SafeCopy "!PACKAGE_ROOT_DIR!gcc\*" "!_WORKING_DIR!lib\gcc\"
 
 	CALL :PackageText bin "!_WORKING_DIR!"
+
+	IF /I "!CMDVAR_TESTSIGNING!" EQU "on" (
+		CALL :SafeCopy "!PACKAGE_ROOT_DIR!cert\!CERT_FILE!" "!_WORKING_DIR!"
+	)
 	
 	PUSHD "!CD!"
 	CD /D "!PACKAGE_WORKING!"
@@ -748,55 +784,68 @@ GOTO :EOF
 GOTO :EOF
 
 
+::
+:: Signs a file with the test certificate (testsigning=on) or with the
+:: certificate specified by cert_file (signfile=true).
+:: params = file digest
+::
 :SignFile
-	CALL :GetDDKToolPath MAKE-CERT makecert.exe
-	IF "!BUILD_ERRORLEVEL!" NEQ "0" GOTO :EOF
-	
-	CALL :GetDDKToolPath CERT-MGR certmgr.exe
-	IF "!BUILD_ERRORLEVEL!" NEQ "0" GOTO :EOF
-	
 	CALL :GetDDKToolPath SIGN-TOOL signtool.exe
 	IF "!BUILD_ERRORLEVEL!" NEQ "0" GOTO :EOF
-	
-	ECHO [SignFile] NOTE - remember to type 'bcdedit -set testsigning on' to use
-	ECHO                   test certificates on x64 machines.
-	ECHO.
+
+	IF /I "!CMDVAR_TESTSIGNING!" EQU "on" GOTO SignFile_Test
+
 	IF NOT EXIST "!CMDVAR_CERT_FILE!" (
-		ECHO [SignFile] clearing LibusbCertStore
-		"!CERT-MGR!" -del -all -s LibusbCertStore
-		
-		ECHO [SignFile] making !CMDVAR_CERT_FILE! test certificate
-		"!MAKE-CERT!" -a sha256 -r -pe -ss LibusbCertStore -n "CN=Libusb-Win32 Testing" !CMDVAR_CERT_FILE!
-		IF "!ERRORLEVEL!" NEQ "0" (
-			SET BUILD_ERRORLEVEL=1
-			ECHO [SignFile] failed creating certificate !CMDVAR_CERT_FILE!
-			GOTO :EOF
-		)
-		
-		
-		ECHO [SignFile] adding !CMDVAR_CERT_FILE! to root
-		"!CERT-MGR!" -add !CMDVAR_CERT_FILE! -s -r localMachine root
-		IF "!ERRORLEVEL!" NEQ "0" (
-			SET BUILD_ERRORLEVEL=1
-			ECHO [SignFile] failed adding certificate to root
-			GOTO :EOF
-		)	
-		
-		ECHO [SignFile] adding !CMDVAR_CERT_FILE! to trustedpublisher
-		"!CERT-MGR!" -add !CMDVAR_CERT_FILE! -s -r localMachine trustedpublisher
-		IF "!ERRORLEVEL!" NEQ "0" (
-			SET BUILD_ERRORLEVEL=1
-			ECHO [SignFile] failed adding certificate to trustedpublisher
-			GOTO :EOF
-		)		
-		
-	)
-	
-	"!SIGN-TOOL!" sign /f !CMDVAR_CERT_FILE! /as /v /fd %2 /tr http://timestamp.globalsign.com/tsa/r6advanced1 /td sha256 %1
-	IF "!ERRORLEVEL!" NEQ "0" (
+		ECHO [SignFile] certificate !CMDVAR_CERT_FILE! not found.
 		SET BUILD_ERRORLEVEL=1
 		GOTO :EOF
 	)
+	"!SIGN-TOOL!" sign /f "!CMDVAR_CERT_FILE!" /as /v /fd %2 /tr http://timestamp.globalsign.com/tsa/r6advanced1 /td sha256 "%~1"
+	IF "!ERRORLEVEL!" NEQ "0" SET BUILD_ERRORLEVEL=1
+GOTO :EOF
+
+:SignFile_Test
+	CALL :GetTestCert
+	IF "!BUILD_ERRORLEVEL!" NEQ "0" GOTO :EOF
+
+	:: A CER file does not contain the private key, so the certificate must be
+	:: selected from the store. No timestamp, so this also works offline.
+	"!SIGN-TOOL!" sign /v /s !TEST_CERT_STORE! /n "!TEST_CERT_SUBJECT!" /fd %2 "%~1"
+	IF "!ERRORLEVEL!" NEQ "0" SET BUILD_ERRORLEVEL=1
+GOTO :EOF
+
+::
+:: Exports the test certificate from the store of the current user to the cert
+:: directory. The certificate is created if it does not exist.
+::
+:GetTestCert
+	SET TEST_CERT_STORE=LibusbCertStore
+	SET TEST_CERT_SUBJECT=Libusb-Win32 Testing
+	SET TEST_CERT_FILE=!PACKAGE_ROOT_DIR!cert\!CERT_FILE!
+	CALL :SafeCreateDir "!PACKAGE_ROOT_DIR!cert\"
+
+	certutil -f -user -store !TEST_CERT_STORE! "!TEST_CERT_SUBJECT!" "!TEST_CERT_FILE!" >NUL 2>&1
+	IF "!ERRORLEVEL!" EQU "0" GOTO :EOF
+
+	CALL :GetDDKToolPath MAKE-CERT makecert.exe
+	IF "!BUILD_ERRORLEVEL!" NEQ "0" GOTO :EOF
+
+	ECHO [GetTestCert] making test certificate !TEST_CERT_FILE!
+	"!MAKE-CERT!" -a sha256 -len 2048 -r -pe -eku 1.3.6.1.5.5.7.3.3 -ss !TEST_CERT_STORE! -n "CN=!TEST_CERT_SUBJECT!" "!TEST_CERT_FILE!"
+	IF "!ERRORLEVEL!" NEQ "0" (
+		SET BUILD_ERRORLEVEL=1
+		ECHO [GetTestCert] failed creating test certificate
+		GOTO :EOF
+	)
+
+	ECHO.
+	ECHO [GetTestCert] NOTE - to use the test signed driver on a machine, disable
+	ECHO                      secure boot, run these commands as administrator
+	ECHO                      on that machine and reboot:
+	ECHO   certutil -addstore Root "!CERT_FILE!"
+	ECHO   certutil -addstore TrustedPublisher "!CERT_FILE!"
+	ECHO   bcdedit -set testsigning on
+	ECHO.
 GOTO :EOF
 
 :: searches the directories listed in the PATH
@@ -806,14 +855,14 @@ GOTO :EOF
 :FindInPath
 	SET %1=%~dp$PATH:2
 	IF "!%~1!" NEQ "" (
-		CALL :ToAbsolutePaths %1 "!%~1!%2"
+		CALL :ToAbsolutePaths %1 "!%~1!%~2"
 		ECHO [FindInPath] found path for %1
 	)
 GOTO :EOF
 
 :ToAbsolutePaths
 	IF NOT "%~1" EQU "" (
-		SET %~1=%~f2
+		SET "%~1=%~f2"
 		SHIFT /1
 		SHIFT /1
 		GOTO ToAbsolutePaths
@@ -930,10 +979,13 @@ ECHO DEBUGMODE    Setting this option to 'true' makes chk builds instead of fre.
 ECHO              This also enables kernel debug messages and sets all default
 ECHO              log modes to the max verbosity.
 ECHO              [Default = false]
-ECHO TESTSIGNING  Setting this option to 'on' signs te dll and driver with a
-ECHO              test certifcate.
+ECHO TESTSIGNING  Setting this option to 'on' signs the dll and driver with a
+ECHO              self-signed test certificate, which is created if needed.
+ECHO              DIST also creates a test signed CAT file. The certificate is
+ECHO              placed in the cert directory [see make.cfg] and must be
+ECHO              installed on the machines that use the driver.
 ECHO              [Default = off]
-ECHO SIGNFILE     Sign the resulting binaries with a signature
+ECHO SIGNFILE     Sign the resulting binaries with the certificate CERT_FILE
 ECHO		  [Default = false]
 ECHO LOG_OUTPUT   Changes the log output type.  By default, console apps send log
 ECHO              messages to stderr, dlls and windows apps send log messages to 
@@ -969,6 +1021,7 @@ ECHO.
 ECHO Example: make.cmd clean
 ECHO Example: make.cmd all
 ECHO Example: make.cmd dist
+ECHO Example: make.cmd dist "testsigning=on"
 ECHO.
 GOTO CMDERROR
 
