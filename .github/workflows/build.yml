@@ -1,0 +1,54 @@
+# Builds everything that the Visual Studio and WDK of the GitHub runner image
+# support [see libusb/ddk_make/setup_installed.bat]. That is all except the x86
+# driver, and the x64 driver only supports Windows 10 and later.
+#
+# The binaries are not signed. Official releases also need the x86 driver and
+# Windows 7 support, and are made by hand with libusb/ddk_make/make_release.bat.
+name: Build
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: cmd
+    working-directory: libusb/ddk_make
+
+jobs:
+  build:
+    name: Build ${{ matrix.arch }}
+    # make.cmd needs wmic, which newer Windows versions may not have
+    runs-on: windows-2022
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x86, x64, arm64]
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Build release
+        run: call make.cmd "arch=${{ matrix.arch }}" "winddk=installed" "outdir=.\out\release"
+
+      - name: Build debug
+        run: call make.cmd "arch=${{ matrix.arch }}" "winddk=installed" "debugmode=true" "outdir=.\out\debug"
+
+      - name: Upload binaries
+        uses: actions/upload-artifact@v7
+        with:
+          name: libusb-win32-unsigned-${{ matrix.arch }}
+          path: libusb/ddk_make/out/
+          if-no-files-found: error
