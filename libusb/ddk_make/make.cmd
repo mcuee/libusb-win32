@@ -66,6 +66,11 @@ IF /I "!_PACKAGE_TYPE_!" EQU "bin" (
 
 IF /I "!_PACKAGE_TYPE_!" EQU "dist" (
 	SET LIBUSB_DIST_BUILD=true
+	CALL :LoadArguments 1 %*
+	IF /I "!CMDVAR_WINDDK_DIR!" EQU "installed" (
+		ECHO The packages need the x86 driver, which can not be built with winddk=installed
+		GOTO CMDERROR
+	)
 	CALL :SetDDK "!CMDVAR_WINDDK_DIR!"
 	CALL :TokenizeLibusbVersionH %*
 	CALL :Package_Distributables %*
@@ -613,8 +618,16 @@ GOTO :EOF
 	PUSHD !CD!
 	SET SELECTED_DDK=%~1
 
+	IF /I "!SELECTED_DDK!" EQU "installed" (
+		CALL "!DIR_LIBUSB_DDK!setup_installed.bat"
+		SET BUILD_ERRORLEVEL=!ERRORLEVEL!
+		POPD
+		GOTO :EOF
+	)
+
 	IF NOT EXIST "!SELECTED_DDK!\BuildEnv\SetupBuildEnv.cmd" (
 		ECHO Failed locating WinDDK SetupBuildEnv.cmd at '!SELECTED_DDK!\BuildEnv\SetupBuildEnv.cmd'
+		ECHO Set WINDDK_BASE in make.cfg, or use "winddk=installed"
 		SET BUILD_ERRORLEVEL=1
 		GOTO :EOF
 	)
@@ -656,11 +669,12 @@ GOTO :EOF
 	SET BUILD_ERRORLEVEL=1
 
 	IF /I "%1" EQU "pre" (
-		IF NOT EXIST "!CMDVAR_WINDDK_DIR!" GOTO WINDDK_NOTFOUND
+		IF /I "!CMDVAR_WINDDK_DIR!" NEQ "installed" IF NOT EXIST "!CMDVAR_WINDDK_DIR!" GOTO WINDDK_NOTFOUND
 		SET BUILD_ERRORLEVEL=0
 		GOTO :EOF
 		:WINDDK_NOTFOUND
 			ECHO Invalid WinDDK Directory !CMDVAR_WINDDK_DIR!
+			ECHO Set WINDDK_BASE in make.cfg, or use "winddk=installed"
 			GOTO :EOF
 
 	) ELSE (
@@ -975,6 +989,8 @@ ECHO OUTDIR       Directory that will contain the compiled binaries
 ECHO              [Default = .\ARCH]
 ECHO WINDDK       EWDK root directory
 ECHO              [Default = see make.cfg]
+ECHO              Use 'installed' for the installed Visual Studio and WDK. This has
+ECHO              no x86 driver, and the x64 driver requires Windows 10.
 ECHO DEBUGMODE    Setting this option to 'true' makes chk builds instead of fre.
 ECHO              This also enables kernel debug messages and sets all default
 ECHO              log modes to the max verbosity.
