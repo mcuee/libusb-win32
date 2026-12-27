@@ -3,6 +3,7 @@
 # drivers need Windows 10 or later.
 #
 # Every push to master also makes a release: 1.5.0, 1.5.1, 1.5.2 ...
+# On the branch libusb-1.5 it is made with Actions > Build > Run workflow.
 # It is a pre-release with one unsigned package. To sign it, run this on the
 # machine that has the certificate:
 #   libusb\ddk_make\make_release.bat 1.5.N
@@ -57,7 +58,7 @@ jobs:
           path: libusb/ddk_make/out/
           if-no-files-found: error
 
-  # Also runs on other branches, to test the packaging. Only master is released.
+  # Also runs on other branches, to test the packaging
   package:
     name: Package
     runs-on: windows-2022
@@ -109,7 +110,11 @@ jobs:
 
   release:
     name: Release
-    if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request' && github.repository == 'mcuee/libusb-win32'
+    # A push to master, or "Run workflow" by hand on master or libusb-1.5
+    if: >-
+      github.repository == 'mcuee/libusb-win32' &&
+      ((github.event_name == 'push' && github.ref == 'refs/heads/master') ||
+      (github.event_name == 'workflow_dispatch' && contains(fromJSON('["refs/heads/master", "refs/heads/libusb-1.5"]'), github.ref)))
     needs: [build, package]
     runs-on: ubuntu-latest
     timeout-minutes: 10
