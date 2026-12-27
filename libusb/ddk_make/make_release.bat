@@ -1,14 +1,23 @@
 @ECHO OFF
-:: Signs a release that was built by GitHub Actions, and submits its drivers to
-:: Microsoft [see sign_release.ps1]
+:: Builds the unsigned release package. Also used by GitHub Actions.
+:: The package is signed afterwards with sign_release.bat.
 ::
-:: Usage: make_release.bat 1.5.3
-::        make_release.bat path\libusb-win32-unsigned-1.5.3.0.zip
+:: Usage: make_release.bat                       uses the EWDK [see make.cfg]
+::        make_release.bat "winddk=installed"    uses the installed WDK
+::
+:: All arguments are passed on to make.cmd
 SETLOCAL
-IF "%~1"=="" (
-	ECHO Usage: make_release.bat [version or unsigned package]
-	ECHO Example: make_release.bat 1.5.3
+IF "%~1"=="" GOTO Build
+SET "_FIRST_ARG=%~1"
+SETLOCAL ENABLEDELAYEDEXPANSION
+ECHO(!_FIRST_ARG!| "%SystemRoot%\System32\findstr.exe" /L /C:"=" >NUL
+IF ERRORLEVEL 1 (
+	ECHO Invalid argument: !_FIRST_ARG!
+	ECHO To sign a finished release, use sign_release.bat
 	EXIT /B 1
 )
-"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -ExecutionPolicy Bypass -File "%~dp0sign_release.ps1" -CertFile "%~dp0release.cer" %*
+ENDLOCAL
+
+:Build
+CALL "%~dp0make.cmd" dist %*
 EXIT /B %ERRORLEVEL%

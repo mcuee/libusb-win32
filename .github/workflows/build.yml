@@ -6,7 +6,7 @@
 # On the branch libusb-1.5 it is made with Actions > Build > Run workflow.
 # It is a pre-release with one unsigned package. To sign it, run this on the
 # machine that has the certificate:
-#   libusb\ddk_make\make_release.bat 1.5.N
+#   libusb\ddk_make\sign_release.bat 1.5.N
 #
 # The first two numbers of the version are set in libusb/ddk_make/make.cfg.
 name: Build
@@ -89,7 +89,7 @@ jobs:
           echo "Version $major.$minor.$micro.$nano"
 
       - name: Build packages
-        run: call make.cmd dist "winddk=installed" "dlltool=C:\mingw64\bin\dlltool.exe"
+        run: call make_release.bat "winddk=installed" "dlltool=C:\mingw64\bin\dlltool.exe"
 
       - name: Check packages
         shell: pwsh
@@ -115,7 +115,7 @@ jobs:
       github.repository == 'mcuee/libusb-win32' &&
       ((github.event_name == 'push' && github.ref == 'refs/heads/master') ||
       (github.event_name == 'workflow_dispatch' && contains(fromJSON('["refs/heads/master", "refs/heads/libusb-1.5"]'), github.ref)))
-    needs: [build, package]
+    needs: package
     runs-on: ubuntu-latest
     timeout-minutes: 10
     # Only this job can write to the repository, and it runs no code from it
@@ -141,7 +141,7 @@ jobs:
           cat > notes.md <<EOF
           **Not signed yet.** Windows does not load these drivers until the release is signed.
 
-          Maintainers: run \`make_release.bat $VERSION\` in \`libusb\\ddk_make\`, and replace the package with the signed files.
+          Maintainers: run \`sign_release.bat $VERSION\` in \`libusb\\ddk_make\`, and replace the package with the signed files.
 
           SHA256 of the unsigned package: \`$hash\`
           EOF

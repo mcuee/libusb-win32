@@ -68,7 +68,7 @@ IF /I "!_PACKAGE_TYPE_!" EQU "dist" (
 	SET LIBUSB_DIST_BUILD=true
 	CALL :LoadArguments 1 %*
 	IF /I "!CMDVAR_SIGNFILE!" EQU "true" (
-		ECHO Releases are signed after they are built. See make_release.bat
+		ECHO Releases are signed after they are built. See sign_release.bat
 		GOTO CMDERROR
 	)
 	CALL :SetDDK "!CMDVAR_WINDDK_DIR!"
@@ -408,7 +408,7 @@ GOTO :EOF
 	)
 	
 	:: The installer is made of the files in the release package. The path is
-	:: relative, so that make_release.bat can make it again from the signed files.
+	:: relative, so that sign_release.bat can make it again from the signed files.
 	SET CMDVAR_SETUP_BIN_DIR=..\!PACKAGE_BIN_NAME!-!VERSION!\bin\
 	CALL :TagEnv "filter-bin-setup.iss.in" "!_WORKING_DIR!filter-bin-setup.iss"
 	
@@ -423,7 +423,7 @@ GOTO :EOF
 
 ::
 :: Packs the contents of all packages in one file, which is signed and packed
-:: again by make_release.bat
+:: again by sign_release.bat
 ::
 :Package_Unsigned
 	PUSHD "!CD!"
@@ -965,7 +965,7 @@ ECHO Package Commands:
 ECHO ALL       Build binaries for all architectures.
 ECHO DIST      Creates libusb-win32 dist packages. These are not signed, unless
 ECHO           "testsigning=on" is used. Releases are built by GitHub Actions and
-ECHO           signed with make_release.bat.
+ECHO           signed with sign_release.bat.
 ECHO.
 ECHO Additional Commands:
 ECHO CLEAN        Cleans all temporary files.

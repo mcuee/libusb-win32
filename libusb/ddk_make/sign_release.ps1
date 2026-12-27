@@ -2,10 +2,10 @@
 # LIBUSB-WIN32 RELEASE SIGNING
 #
 # Signs a release that was built by GitHub Actions. Nothing is compiled.
-# Called by make_release.bat:
+# Called by sign_release.bat:
 #
-#   make_release.bat 1.5.3              downloads release 1.5.3 from GitHub
-#   make_release.bat C:\dir\file.zip    uses a downloaded unsigned package
+#   sign_release.bat 1.5.3              downloads release 1.5.3 from GitHub
+#   sign_release.bat C:\dir\file.zip    uses a downloaded unsigned package
 #
 #   - Signs the programs, libraries and drivers
 #   - Submits the drivers to Microsoft [see submit.bat] and uses the result
@@ -148,7 +148,7 @@ if (-not $SignedZip) {
     & (Join-Path $PSScriptRoot 'submit.bat') $cab $driver | Out-Host
     if ($LASTEXITCODE -eq 3) {
         Write-Host "[Sign] Submit this file to Microsoft: $cab"
-        Write-Host "[Sign] Then run: make_release.bat `"$zip`" -SignedZip <signed archive from Microsoft>"
+        Write-Host "[Sign] Then run: sign_release.bat `"$zip`" -SignedZip <signed archive from Microsoft>"
         exit 3
     }
     if ($LASTEXITCODE -ne 0) { throw 'The submission to Microsoft failed' }

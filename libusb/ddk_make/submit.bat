@@ -5,7 +5,7 @@
 ::
 :: Submits the driver CAB to Microsoft Hardware Dev Center, waits for the
 :: signing to complete and saves the result as [product name]-signed.zip next
-:: to the CAB. This is normally done by make_release.bat.
+:: to the CAB. This is normally done by sign_release.bat.
 ::
 :: Usage: submit.bat [cab file] [product name]
 ::
