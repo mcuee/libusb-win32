@@ -3,8 +3,8 @@
 # Peter Dons Tychsen [pdt@dontech.dk]
 #
 # Submits the driver CAB to Microsoft Hardware Dev Center for attestation
-# signing, waits for the result and replaces the submitted files in the
-# binary directory with the signed ones. Called by submit.bat.
+# signing, waits for the result and downloads the signed files to
+# <ProductName>-signed.zip next to the CAB. Called by submit.bat.
 # ooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo
 
 [CmdletBinding()]
@@ -13,10 +13,7 @@ param(
     [string] $ProductName,   # also the driver name (DRIVER_NAME in make.cfg)
 
     [Parameter(Mandatory = $true)]
-    [string] $CabPath,
-
-    [Parameter(Mandatory = $true)]
-    [string] $BinDir
+    [string] $CabPath
 )
 
 $ErrorActionPreference = 'Stop'
@@ -28,7 +25,6 @@ foreach ($name in 'MS_HW_TENANT_ID', 'MS_HW_CLIENT_ID', 'MS_HW_CLIENT_SECRET') {
 }
 
 $cab = (Resolve-Path -LiteralPath $CabPath).Path
-$bin = (Resolve-Path -LiteralPath $BinDir).Path
 $apiBase = 'https://manage.devcenter.microsoft.com/v2.0/my/hardware'
 $tokenUri = "https://login.microsoftonline.com/$env:MS_HW_TENANT_ID/oauth2/token"
 
@@ -45,58 +41,25 @@ function Get-AuthHeaders {
     }
 }
 
-# Replace the submitted files with the signed ones. Microsoft returns every
-# driver folder of the CAB (see libusb0.ddf.in) below 'drivers' in the archive.
-# Nothing is replaced unless all files are present.
-function Install-SignedFiles([string] $ZipPath) {
-    $files = foreach ($config in 'Debug', 'Release') {
-        "$config\$ProductName.inf"
-        "$config\$ProductName.cat"
-        "$config\x86\$ProductName.sys"
-        "$config\x86\${ProductName}_x86.dll"
-        foreach ($arch in 'amd64', 'arm64') {
-            "$config\$arch\$ProductName.sys"
-            "$config\$arch\$ProductName.dll"
-        }
-    }
-
-    $extractDir = Join-Path (Split-Path -Parent $ZipPath) "$ProductName-signed"
-    if (Test-Path -LiteralPath $extractDir) {
-        Remove-Item -LiteralPath $extractDir -Recurse -Force
-    }
-    Expand-Archive -LiteralPath $ZipPath -DestinationPath $extractDir
-
-    $signedDir = Join-Path $extractDir 'drivers'
-    $missing = @($files | Where-Object { -not (Test-Path -LiteralPath (Join-Path $signedDir $_)) })
-    if ($missing.Count -gt 0) {
-        throw "Signed archive $ZipPath is missing: $($missing -join ', ')"
-    }
-
-    foreach ($file in $files) {
-        Copy-Item -LiteralPath (Join-Path $signedDir $file) -Destination (Join-Path $bin $file) -Force
-    }
-    Remove-Item -LiteralPath $extractDir -Recurse -Force
-    Write-Host "Placed $($files.Count) signed files in $bin"
-}
-
 $headers = Get-AuthHeaders
 $productUri = "$apiBase/products"
 
-# Every Windows 10/11 client signature (x86, x64, arm64): Microsoft's list of
+# Every Windows 10/11 client signature (x64, arm64): Microsoft's list of
 # operating system codes (learn.microsoft.com, windows-hardware/drivers/dashboard/get-product-data)
 # plus ARM64_RS5 and X64_26H1, which Partner Center also offers for this driver.
 # Windows Server (WINDOWS_v100_SERVER_*) does not accept attested drivers, and
 # older versions need HLK/HCK certification, so those codes are left out.
+# The x86 codes are left out because there is no x86 driver.
 # TH1 (1507) is not offered by Partner Center: requesting it fails the commit.
 $requestedSignatures = @(
-    'WINDOWS_v100_TH2_FULL', 'WINDOWS_v100_X64_TH2_FULL',
-    'WINDOWS_v100_RS1_FULL', 'WINDOWS_v100_X64_RS1_FULL',
-    'WINDOWS_v100_RS2_FULL', 'WINDOWS_v100_X64_RS2_FULL',
-    'WINDOWS_v100_RS3_FULL', 'WINDOWS_v100_X64_RS3_FULL', 'WINDOWS_v100_ARM64_RS3_FULL',
-    'WINDOWS_v100_RS4_FULL', 'WINDOWS_v100_X64_RS4_FULL', 'WINDOWS_v100_ARM64_RS4_FULL',
-    'WINDOWS_v100_RS5_FULL', 'WINDOWS_v100_X64_RS5_FULL', 'WINDOWS_v100_ARM64_RS5_FULL',
-    'WINDOWS_v100_19H1_FULL', 'WINDOWS_v100_X64_19H1_FULL', 'WINDOWS_v100_ARM64_19H1_FULL',
-    'WINDOWS_v100_VB_FULL', 'WINDOWS_v100_X64_VB_FULL', 'WINDOWS_v100_ARM64_VB_FULL',
+    'WINDOWS_v100_X64_TH2_FULL',
+    'WINDOWS_v100_X64_RS1_FULL',
+    'WINDOWS_v100_X64_RS2_FULL',
+    'WINDOWS_v100_X64_RS3_FULL', 'WINDOWS_v100_ARM64_RS3_FULL',
+    'WINDOWS_v100_X64_RS4_FULL', 'WINDOWS_v100_ARM64_RS4_FULL',
+    'WINDOWS_v100_X64_RS5_FULL', 'WINDOWS_v100_ARM64_RS5_FULL',
+    'WINDOWS_v100_X64_19H1_FULL', 'WINDOWS_v100_ARM64_19H1_FULL',
+    'WINDOWS_v100_X64_VB_FULL', 'WINDOWS_v100_ARM64_VB_FULL',
     'WINDOWS_v100_X64_CO_FULL', 'WINDOWS_v100_ARM64_CO_FULL',
     'WINDOWS_v100_X64_NI_FULL', 'WINDOWS_v100_ARM64_NI_FULL',
     'WINDOWS_v100_X64_GE_FULL', 'WINDOWS_v100_ARM64_GE_FULL',
@@ -177,7 +140,6 @@ for ($attempt = 1; $attempt -le $maxAttempts; $attempt++) {
         $signedZipPath = Join-Path (Split-Path -Parent $cab) "$ProductName-signed.zip"
         Write-Host "Downloading signed driver archive to $signedZipPath..."
         Invoke-WebRequest -Method Get -Uri $signedPackage.url -OutFile $signedZipPath
-        Install-SignedFiles $signedZipPath
         Write-Host "Submission complete: product $productId, submission $($submission.id)"
         Write-Host "Signed driver archive saved to $signedZipPath"
         exit 0

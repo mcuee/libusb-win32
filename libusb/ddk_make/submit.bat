@@ -4,9 +4,10 @@
 :: Peter Dons Tychsen [pdt@dontech.dk]
 ::
 :: Submits the driver CAB to Microsoft Hardware Dev Center, waits for the
-:: signing to complete and places the signed files in the binary directory.
+:: signing to complete and saves the result as [product name]-signed.zip next
+:: to the CAB. This is normally done by make_release.bat.
 ::
-:: Usage: submit.bat [cab file] [product name] [binary directory]
+:: Usage: submit.bat [cab file] [product name]
 ::
 :: Credentials (Partner Center Azure AD application) are read from these
 :: environment variables:
@@ -22,12 +23,8 @@ SETLOCAL ENABLEEXTENSIONS DISABLEDELAYEDEXPANSION
 
 SET "CAB_PATH=%~1"
 SET "PRODUCT_NAME=%~2"
-SET "BIN_DIR=%~3"
 IF NOT DEFINED CAB_PATH SET "CAB_PATH=%~dp0packages\libusb0.cab"
 IF NOT DEFINED PRODUCT_NAME SET "PRODUCT_NAME=libusb0"
-IF NOT DEFINED BIN_DIR SET "BIN_DIR=%~dp0packages\bin"
-:: A trailing backslash would escape the closing quote below
-IF "%BIN_DIR:~-1%"=="\" SET "BIN_DIR=%BIN_DIR:~0,-1%"
 
 IF NOT EXIST "%CAB_PATH%" (
 	ECHO [Submit] CAB file not found: "%CAB_PATH%"
@@ -43,5 +40,5 @@ ECHO          and MS_HW_CLIENT_SECRET, or set them in "%MS_HW_CREDENTIALS_FILE%"
 EXIT /B 3
 
 :Submit
-"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%~dp0submit.ps1" -ProductName "%PRODUCT_NAME%" -CabPath "%CAB_PATH%" -BinDir "%BIN_DIR%"
+"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%~dp0submit.ps1" -ProductName "%PRODUCT_NAME%" -CabPath "%CAB_PATH%"
 EXIT /B %ERRORLEVEL%

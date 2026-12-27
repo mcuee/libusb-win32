@@ -33,15 +33,15 @@ Compression = lzma
 SolidCompression = yes
 OutputDir = .
 OutputBaseFilename = @PCKGNAME@
-; requires Win-7, or higher
-MinVersion = 0, 6.1sp1
+; requires Windows 10, or higher
+MinVersion = 10.0
 PrivilegesRequired=admin
 
-; "ArchitecturesInstallIn64BitMode=x64" requests that the install
-; be done in "64-bit mode" on x64, meaning it should use the
-; native 64-bit Program Files directory and the 64-bit view of the
-; registry. On all other architectures it will install in "32-bit mode".
-ArchitecturesInstallIn64BitMode=x64
+; There is no driver for x86 versions of Windows. On x64 and arm64 the install is
+; done in "64-bit mode", meaning it uses the native 64-bit Program Files
+; directory and the 64-bit view of the registry.
+ArchitecturesAllowed=x64 arm64
+ArchitecturesInstallIn64BitMode=x64 arm64
 AllowNoIcons=yes
 
 [Code]
@@ -55,11 +55,6 @@ begin
   Result := Is64BitInstallMode and (ProcessorArchitecture = paARM64);
 end;
 
-function IsX86: Boolean;
-begin
-  Result := not IsX64;
-end;
-
 function Is64: Boolean;
 begin
   Result := IsX64;
@@ -71,36 +66,26 @@ begin
 end;
 
 [Files]
-; LibUsb-win32 x86 (Windows 7 and greater)
-Source: @PACKAGE_BIN_DIR@Release\x86\@DRIVER_NAME@_x86.dll; DestName: @DRIVER_NAME@.dll; DestDir: {sys}; Flags: uninsneveruninstall replacesameversion restartreplace promptifolder; Check: IsX86;
-Source: @PACKAGE_BIN_DIR@Release\x86\@DRIVER_NAME@.sys; DestDir: {sys}\drivers; Flags: uninsneveruninstall replacesameversion restartreplace promptifolder; Check: IsX86;
-Source: @PACKAGE_BIN_DIR@Release\x86\install-filter.exe; DestDir: {app}\bin; Flags: ignoreversion; Check: IsX86;
-Source: @PACKAGE_BIN_DIR@Release\x86\install-filter-win.exe; DestDir: {app}\bin; Flags: ignoreversion; Check: IsX86;
-Source: @PACKAGE_BIN_DIR@Release\x86\testlibusb-win.exe; DestDir: {app}\bin; Flags: ignoreversion; Check: IsX86;
-Source: @PACKAGE_BIN_DIR@Release\x86\testlibusb.exe; DestDir: {app}\bin; Flags: ignoreversion; Check: IsX86;
-
 ; LibUsb-win32 AMD 64bit
-Source: @PACKAGE_BIN_DIR@Release\x86\@DRIVER_NAME@_x86.dll; DestName: @DRIVER_NAME@.dll; DestDir: {syswow64}; Flags: uninsneveruninstall replacesameversion restartreplace promptifolder; Check: IsX64;
-Source: @PACKAGE_BIN_DIR@Release\amd64\@DRIVER_NAME@.sys; DestDir: {sys}\drivers; Flags: uninsneveruninstall replacesameversion restartreplace promptifolder; Check: IsX64;
-Source: @PACKAGE_BIN_DIR@Release\amd64\@DRIVER_NAME@.dll; DestDir: {sys}; Flags: uninsneveruninstall replacesameversion restartreplace promptifolder; Check: IsX64;
-Source: @PACKAGE_BIN_DIR@Release\amd64\install-filter.exe; DestDir: {app}\bin; Flags: ignoreversion; Check: IsX64;
-Source: @PACKAGE_BIN_DIR@Release\amd64\install-filter-win.exe; DestDir: {app}\bin; Flags: ignoreversion; Check: IsX64;
-Source: @PACKAGE_BIN_DIR@Release\amd64\testlibusb-win.exe; DestDir: {app}\bin; Flags: ignoreversion; Check: IsX64;
-Source: @PACKAGE_BIN_DIR@Release\amd64\testlibusb.exe; DestDir: {app}\bin; Flags: ignoreversion; Check: IsX64;
+Source: @SETUP_BIN_DIR@x86\@DRIVER_NAME@_x86.dll; DestName: @DRIVER_NAME@.dll; DestDir: {syswow64}; Flags: uninsneveruninstall replacesameversion restartreplace promptifolder; Check: IsX64;
+Source: @SETUP_BIN_DIR@amd64\@DRIVER_NAME@.sys; DestDir: {sys}\drivers; Flags: uninsneveruninstall replacesameversion restartreplace promptifolder; Check: IsX64;
+Source: @SETUP_BIN_DIR@amd64\@DRIVER_NAME@.dll; DestDir: {sys}; Flags: uninsneveruninstall replacesameversion restartreplace promptifolder; Check: IsX64;
+Source: @SETUP_BIN_DIR@amd64\install-filter.exe; DestDir: {app}\bin; Flags: ignoreversion; Check: IsX64;
+Source: @SETUP_BIN_DIR@amd64\install-filter-win.exe; DestDir: {app}\bin; Flags: ignoreversion; Check: IsX64;
+Source: @SETUP_BIN_DIR@amd64\testlibusb-win.exe; DestDir: {app}\bin; Flags: ignoreversion; Check: IsX64;
+Source: @SETUP_BIN_DIR@amd64\testlibusb.exe; DestDir: {app}\bin; Flags: ignoreversion; Check: IsX64;
 
 ; LibUsb-win32 ARM 64bit
-Source: @PACKAGE_BIN_DIR@Release\arm64\@DRIVER_NAME@.sys; DestDir: {sys}\drivers; Flags: uninsneveruninstall replacesameversion restartreplace promptifolder; Check: IsArm64;
-Source: @PACKAGE_BIN_DIR@Release\arm64\@DRIVER_NAME@.dll; DestDir: {sys}; Flags: uninsneveruninstall replacesameversion restartreplace promptifolder; Check: IsArm64;
-Source: @PACKAGE_BIN_DIR@Release\arm64\install-filter.exe; DestDir: {app}\bin; Flags: ignoreversion; Check: IsArm64;
-Source: @PACKAGE_BIN_DIR@Release\arm64\install-filter-win.exe; DestDir: {app}\bin; Flags: ignoreversion; Check: IsArm64;
-Source: @PACKAGE_BIN_DIR@Release\arm64\testlibusb-win.exe; DestDir: {app}\bin; Flags: ignoreversion; Check: IsArm64;
-Source: @PACKAGE_BIN_DIR@Release\arm64\testlibusb.exe; DestDir: {app}\bin; Flags: ignoreversion; Check: IsArm64;
-
-Source: @LIBUSB_DIR@src\install-filter-help.txt; DestDir: {app}; Flags: ignoreversion;
+Source: @SETUP_BIN_DIR@arm64\@DRIVER_NAME@.sys; DestDir: {sys}\drivers; Flags: uninsneveruninstall replacesameversion restartreplace promptifolder; Check: IsArm64;
+Source: @SETUP_BIN_DIR@arm64\@DRIVER_NAME@.dll; DestDir: {sys}; Flags: uninsneveruninstall replacesameversion restartreplace promptifolder; Check: IsArm64;
+Source: @SETUP_BIN_DIR@arm64\install-filter.exe; DestDir: {app}\bin; Flags: ignoreversion; Check: IsArm64;
+Source: @SETUP_BIN_DIR@arm64\install-filter-win.exe; DestDir: {app}\bin; Flags: ignoreversion; Check: IsArm64;
+Source: @SETUP_BIN_DIR@arm64\testlibusb-win.exe; DestDir: {app}\bin; Flags: ignoreversion; Check: IsArm64;
+Source: @SETUP_BIN_DIR@arm64\testlibusb.exe; DestDir: {app}\bin; Flags: ignoreversion; Check: IsArm64;
 
 ; test applications(x86 runtimes for 64bit machines)
-Source: @PACKAGE_BIN_DIR@Release\x86\testlibusb-win.exe; DestDir: {app}\bin\x86; Flags: ignoreversion; Check: Is64;
-Source: @PACKAGE_BIN_DIR@Release\x86\testlibusb.exe; DestDir: {app}\bin\x86; Flags: ignoreversion; Check: Is64;
+Source: @SETUP_BIN_DIR@x86\testlibusb-win.exe; DestDir: {app}\bin\x86; Flags: ignoreversion; Check: Is64;
+Source: @SETUP_BIN_DIR@x86\testlibusb.exe; DestDir: {app}\bin\x86; Flags: ignoreversion; Check: Is64;
 
 ; Text, Licenses
 Source: *.txt; DestDir: {app}; Flags: ignoreversion;
@@ -109,7 +94,7 @@ Source: *.txt; DestDir: {app}; Flags: ignoreversion;
 Source: *.cer; DestDir: {app}; Flags: ignoreversion skipifsourcedoesntexist; Check: Is64;
 
 ; DebugView (This is only included in debug builds)
-Source: @PACKAGE_ROOT_DIR@additional\dbgview.*; DestDir: {app}\additional; Flags: ignoreversion skipifsourcedoesntexist;
+Source: additional\dbgview.*; DestDir: {app}\additional; Flags: ignoreversion skipifsourcedoesntexist;
 
 [Icons]
 ; these icons are only used in debug builds

@@ -34,6 +34,9 @@ IF NOT DEFINED KIT_TARGET_VERSION (
 	EXIT /B 1
 )
 
+:: Tools for the driver package that Visual Studio does not add to the path
+FOR %%I IN ("%WindowsSdkDir%bin\%KIT_TARGET_VERSION%\x86" "%WindowsSdkDir%Tools\%KIT_TARGET_VERSION%\x64" "%WindowsSdkDir%Tools\x64") DO IF EXIST "%%~I\" CALL SET "PATH=%%PATH%%;%%~I"
+
 SET "LIBUSB_USE_INSTALLED=true"
 ECHO [Installed] using %INSTALLED_VS% [%INSTALLED_TOOLSET%] and WDK %KIT_TARGET_VERSION%
 EXIT /B 0

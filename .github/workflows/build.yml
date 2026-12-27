@@ -1,13 +1,18 @@
-# Builds everything that the Visual Studio and WDK of the GitHub runner image
-# support [see libusb/ddk_make/setup_installed.bat]. That is all except the x86
-# driver, and the x64 driver only supports Windows 10 and later.
+# Builds libusb-win32 with the Visual Studio and WDK of the GitHub runner image
+# [see libusb/ddk_make/setup_installed.bat]. There is no x86 driver, and the
+# drivers need Windows 10 or later.
 #
-# The binaries are not signed. Official releases also need the x86 driver and
-# Windows 7 support, and are made by hand with libusb/ddk_make/make_release.bat.
+# Every push to master also makes a release: 1.5.0, 1.5.1, 1.5.2 ...
+# It is a pre-release with one unsigned package. To sign it, run this on the
+# machine that has the certificate:
+#   libusb\ddk_make\make_release.bat 1.5.N
+#
+# The first two numbers of the version are set in libusb/ddk_make/make.cfg.
 name: Build
 
 on:
   push:
+    branches: ['**']
   pull_request:
   workflow_dispatch:
 
@@ -51,3 +56,89 @@ jobs:
           name: libusb-win32-unsigned-${{ matrix.arch }}
           path: libusb/ddk_make/out/
           if-no-files-found: error
+
+  # Also runs on other branches, to test the packaging. Only master is released.
+  package:
+    name: Package
+    runs-on: windows-2022
+    timeout-minutes: 45
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          # The tags are needed to find the next version
+          fetch-depth: 0
+
+      - name: Select version
+        id: version
+        shell: pwsh
+        run: |
+          $cfg = Get-Content make.cfg -Raw
+          $major = [regex]::Match($cfg, '(?m)^VERSION_MAJOR=(\d+)').Groups[1].Value
+          $minor = [regex]::Match($cfg, '(?m)^VERSION_MINOR=(\d+)').Groups[1].Value
+          $nano = [regex]::Match($cfg, '(?m)^VERSION_NANO=(\d+)').Groups[1].Value
+          $used = @(git tag --list "release_$major.$minor.*" | ForEach-Object { [int]($_ -split '\.')[2] })
+          $micro = 0
+          if ($used.Count) { $micro = ($used | Measure-Object -Maximum).Maximum + 1 }
+          "LIBUSB_VERSION_MICRO=$micro" >> $env:GITHUB_ENV
+          "version=$major.$minor.$micro.$nano" >> $env:GITHUB_OUTPUT
+          echo "Version $major.$minor.$micro.$nano"
+
+      - name: Build packages
+        run: call make.cmd dist "winddk=installed" "dlltool=C:\mingw64\bin\dlltool.exe"
+
+      - name: Check packages
+        shell: pwsh
+        run: |
+          $zip = "packages\package\libusb-win32-unsigned-${{ steps.version.outputs.version }}.zip"
+          Expand-Archive $zip check
+          $bin = "check\libusb-win32-bin-${{ steps.version.outputs.version }}"
+          foreach ($file in 'bin\libusb0.inf', 'bin\libusb0.cat', 'bin\amd64\libusb0.sys', 'bin\arm64\libusb0.sys', 'bin\x86\libusb0_x86.dll', 'lib\gcc\libusb.a') {
+            if (-not (Test-Path "$bin\$file")) { throw "$file is missing" }
+          }
+
+      - name: Upload package
+        uses: actions/upload-artifact@v7
+        with:
+          name: libusb-win32-unsigned-package
+          path: libusb/ddk_make/packages/package/libusb-win32-unsigned-*.zip
+          if-no-files-found: error
+
+  release:
+    name: Release
+    if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request' && github.repository == 'mcuee/libusb-win32'
+    needs: [build, package]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Only this job can write to the repository, and it runs no code from it
+    permissions:
+      contents: write
+    defaults:
+      run:
+        shell: bash
+        working-directory: .
+    steps:
+      - name: Download package
+        uses: actions/download-artifact@v7
+        with:
+          name: libusb-win32-unsigned-package
+
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.package.outputs.version }}
+        run: |
+          file="libusb-win32-unsigned-$VERSION.zip"
+          hash=$(sha256sum "$file" | cut -d' ' -f1)
+          cat > notes.md <<EOF
+          **Not signed yet.** Windows does not load these drivers until the release is signed.
+
+          Maintainers: run \`make_release.bat $VERSION\` in \`libusb\\ddk_make\`, and replace the package with the signed files.
+
+          SHA256 of the unsigned package: \`$hash\`
+          EOF
+          gh release create "release_$VERSION" "$file" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "libusb-win32 $VERSION" --notes-file notes.md --generate-notes --prerelease
