@@ -137,13 +137,6 @@ jobs:
           VERSION: ${{ needs.package.outputs.version }}
         run: |
           file="libusb-win32-unsigned-$VERSION.zip"
-          hash=$(sha256sum "$file" | cut -d' ' -f1)
-          cat > notes.md <<EOF
-          **Not signed yet.** Windows does not load these drivers until the release is signed.
-
-          Maintainers: run \`sign_release.bat $VERSION\` in \`libusb\\ddk_make\`, and replace the package with the signed files.
-
-          SHA256 of the unsigned package: \`$hash\`
-          EOF
+          date=$(TZ=CET date +%m/%d/%Y)
           gh release create "release_$VERSION" "$file" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            --title "libusb-win32 $VERSION" --notes-file notes.md --generate-notes --prerelease
+            --title "V$VERSION ($date) - SNAPSHOT RELEASE" --generate-notes --prerelease
