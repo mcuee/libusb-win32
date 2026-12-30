@@ -278,6 +278,10 @@ GOTO :EOF
 		IF !BUILD_ERRORLEVEL! NEQ 0 GOTO :EOF
 		CALL :SignFile !_OUTDIR_!testlibusb-win.exe sha256
 		IF !BUILD_ERRORLEVEL! NEQ 0 GOTO :EOF
+		CALL :SignFile !_OUTDIR_!testbulk.exe sha256
+		IF !BUILD_ERRORLEVEL! NEQ 0 GOTO :EOF
+		CALL :SignFile !_OUTDIR_!benchmark.exe sha256
+		IF !BUILD_ERRORLEVEL! NEQ 0 GOTO :EOF
 	)
 GOTO :EOF
 
@@ -983,7 +987,8 @@ ECHO.
 ECHO BUILD USAGE: CMD /C make.cmd "Option=Value"
 ECHO Options: 
 ECHO [req] ARCH   x86/x64/arm/arm64
-ECHO APP          all/dll/driver/install_filter/install_filter_win/test/testwin
+ECHO APP          all/dll/driver/install_filter/install_filter_win/test/test_win/
+ECHO              testbulk/benchmark
 ECHO              [Default = all]
 ECHO OUTDIR       Directory that will contain the compiled binaries
 ECHO              [Default = .\ARCH]

@@ -17,6 +17,10 @@
  along with this program; if not, please visit www.gnu.org.
 */
 
+// Allow the classic CRT functions; MSVC reports them as errors when using /sdl.
+#define _CRT_SECURE_NO_WARNINGS
+#define _CRT_NONSTDC_NO_WARNINGS
+
 #include <windows.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -198,7 +202,7 @@ void WaitForTestTransfer(struct BENCHMARK_TRANSFER_PARAM* transferParam);
 void ResetRunningStatus(struct BENCHMARK_TRANSFER_PARAM* transferParam);
 
 // The thread transfer routine.
-DWORD TransferThreadProc(struct BENCHMARK_TRANSFER_PARAM* transferParams);
+DWORD WINAPI TransferThreadProc(struct BENCHMARK_TRANSFER_PARAM* transferParams);
 
 #define TRANSFER_DISPLAY(TransferParam, ReadingString, WritingString) \
 	((TransferParam->Ep.bEndpointAddress & USB_ENDPOINT_DIR_MASK) ? ReadingString : WritingString)
@@ -514,7 +518,7 @@ Done:
 	return ret;
 }
 
-DWORD TransferThreadProc(struct BENCHMARK_TRANSFER_PARAM* transferParam)
+DWORD WINAPI TransferThreadProc(struct BENCHMARK_TRANSFER_PARAM* transferParam)
 {
     int ret, i;
 	struct BENCHMARK_TRANSFER_HANDLE* handle;
