@@ -67,11 +67,12 @@ IF /I "!_PACKAGE_TYPE_!" EQU "bin" (
 IF /I "!_PACKAGE_TYPE_!" EQU "dist" (
 	SET LIBUSB_DIST_BUILD=true
 	CALL :LoadArguments 1 %*
-	IF /I "!CMDVAR_WINDDK_DIR!" EQU "installed" (
-		ECHO The packages need the x86 driver, which can not be built with winddk=installed
+	IF /I "!CMDVAR_SIGNFILE!" EQU "true" (
+		ECHO Releases are signed after they are built. See sign_release.bat
 		GOTO CMDERROR
 	)
 	CALL :SetDDK "!CMDVAR_WINDDK_DIR!"
+	IF !BUILD_ERRORLEVEL! NEQ 0 GOTO CMDERROR
 	CALL :TokenizeLibusbVersionH %*
 	CALL :Package_Distributables %*
 	IF !BUILD_ERRORLEVEL! NEQ 0 GOTO CMDERROR
@@ -263,26 +264,6 @@ GOTO :EOF
 	
 	CALL :SafeCreateDir "!PACKAGE_LIB_DIR!%2\"
 	CALL :SafeMove "!_OUTDIR_!\!PACKAGE_NAME!.lib" "!PACKAGE_LIB_DIR!%2\"
-
-	:: Pre-sign everything
-	IF /I "!CMDVAR_SIGNFILE!" EQU "true" (
-		CALL :SignFile !_OUTDIR_!!DRIVER_NAME!.dll sha256
-		IF !BUILD_ERRORLEVEL! NEQ 0 GOTO :EOF
-		CALL :SignFile !_OUTDIR_!!DRIVER_NAME!.sys sha256
-		IF !BUILD_ERRORLEVEL! NEQ 0 GOTO :EOF
-		CALL :SignFile !_OUTDIR_!install-filter.exe sha256
-		IF !BUILD_ERRORLEVEL! NEQ 0 GOTO :EOF
-		CALL :SignFile !_OUTDIR_!!DRIVER_NAME!.sys sha256
-		IF !BUILD_ERRORLEVEL! NEQ 0 GOTO :EOF
-		CALL :SignFile !_OUTDIR_!testlibusb.exe sha256
-		IF !BUILD_ERRORLEVEL! NEQ 0 GOTO :EOF
-		CALL :SignFile !_OUTDIR_!testlibusb-win.exe sha256
-		IF !BUILD_ERRORLEVEL! NEQ 0 GOTO :EOF
-		CALL :SignFile !_OUTDIR_!testbulk.exe sha256
-		IF !BUILD_ERRORLEVEL! NEQ 0 GOTO :EOF
-		CALL :SignFile !_OUTDIR_!benchmark.exe sha256
-		IF !BUILD_ERRORLEVEL! NEQ 0 GOTO :EOF
-	)
 GOTO :EOF
 
 :PackageText
@@ -309,11 +290,6 @@ GOTO :EOF
 	CALL :CheckPackaging
 	IF !BUILD_ERRORLEVEL! NEQ 0 GOTO CMDERROR
 
-	IF /I "!CMDVAR_SIGNFILE!" EQU "true" IF /I "!CMDVAR_TESTSIGNING!" EQU "on" (
-		ECHO signfile=true and testsigning=on can not be combined.
-		GOTO CMDERROR
-	)
-
 	CALL :SafeCleanDir "!PACKAGE_ROOT_DIR!"
 	IF !ERRORLEVEL! NEQ 0 GOTO :EOF
 	
@@ -329,62 +305,14 @@ GOTO :EOF
 	CALL :Build_Binaries %*
 	IF !BUILD_ERRORLEVEL! NEQ 0 GOTO CMDERROR
 
-	:: Make test signed driver package (binaries are already signed, but the CAT file must be too)
+	:: Make the driver packages. The CAT files stay valid when the binaries are signed.
+	CALL :MakeCatalogs "10_X64,10_RS3_ARM64"
+	IF !BUILD_ERRORLEVEL! NEQ 0 GOTO CMDERROR
 	IF /I "!CMDVAR_TESTSIGNING!" EQU "on" (
-		CALL :MakeCatalogs "7_X86,7_X64,8_X86,8_X64,10_X86,10_X64,10_RS3_ARM64"
-		IF !BUILD_ERRORLEVEL! NEQ 0 GOTO CMDERROR
 		CALL :SignFile "!PACKAGE_BIN_DIR!Debug\!DRIVER_NAME!.cat" sha256
 		IF !BUILD_ERRORLEVEL! NEQ 0 GOTO CMDERROR
 		CALL :SignFile "!PACKAGE_BIN_DIR!Release\!DRIVER_NAME!.cat" sha256
 		IF !BUILD_ERRORLEVEL! NEQ 0 GOTO CMDERROR
-	)
-
-	:: Make package for microsoft upload
-	IF /I "!CMDVAR_SIGNFILE!" EQU "true" (
-		CALL :MakeCatalogs "7_X86,7_X64,8_X86,8_X64,10_X86,10_X64"
-		IF !BUILD_ERRORLEVEL! NEQ 0 GOTO CMDERROR
-
-		:: Create CAB file for submission
-		CALL :TagEnv "libusb0.ddf.in" "!PACKAGE_ROOT_DIR!!DRIVER_NAME!.ddf"
-		IF !BUILD_ERRORLEVEL! NEQ 0 GOTO CMDERROR
-		makecab /f !PACKAGE_ROOT_DIR!!DRIVER_NAME!.ddf
-		IF !ERRORLEVEL! NEQ 0 SET BUILD_ERRORLEVEL=1
-		IF !BUILD_ERRORLEVEL! NEQ 0 GOTO CMDERROR
-
-		:: Sign cab file
-		CALL :SignFile !PACKAGE_ROOT_DIR!!DRIVER_NAME!.cab sha256
-		IF !BUILD_ERRORLEVEL! NEQ 0 GOTO :EOF
-
-		:: Submit cab file to microsoft and place the signed result in the package folder
-		CALL :SubmitDriver
-		IF !BUILD_ERRORLEVEL! NEQ 0 GOTO CMDERROR
-
-		:: Post-sign everything with SHA1 to allow win7 to work
-		CALL :SignFile !PACKAGE_BIN_DIR!Debug\x86\!DRIVER_NAME!.sys sha1
-		IF !BUILD_ERRORLEVEL! NEQ 0 GOTO :EOF
-		CALL :SignFile !PACKAGE_BIN_DIR!Debug\x86\!DRIVER_NAME!_x86.dll sha1
-		IF !BUILD_ERRORLEVEL! NEQ 0 GOTO :EOF
-		CALL :SignFile !PACKAGE_BIN_DIR!Debug\amd64\!DRIVER_NAME!.sys sha1
-		IF !BUILD_ERRORLEVEL! NEQ 0 GOTO :EOF
-		CALL :SignFile !PACKAGE_BIN_DIR!Debug\amd64\!DRIVER_NAME!.dll sha1
-		IF !BUILD_ERRORLEVEL! NEQ 0 GOTO :EOF
-		CALL :SignFile !PACKAGE_BIN_DIR!Debug\arm64\!DRIVER_NAME!.sys sha1
-		IF !BUILD_ERRORLEVEL! NEQ 0 GOTO :EOF
-		CALL :SignFile !PACKAGE_BIN_DIR!Debug\arm64\!DRIVER_NAME!.dll sha1
-		IF !BUILD_ERRORLEVEL! NEQ 0 GOTO :EOF
-
-		CALL :SignFile !PACKAGE_BIN_DIR!Release\x86\!DRIVER_NAME!.sys sha1
-		IF !BUILD_ERRORLEVEL! NEQ 0 GOTO :EOF
-		CALL :SignFile !PACKAGE_BIN_DIR!Release\x86\!DRIVER_NAME!_x86.dll sha1
-		IF !BUILD_ERRORLEVEL! NEQ 0 GOTO :EOF
-		CALL :SignFile !PACKAGE_BIN_DIR!Release\amd64\!DRIVER_NAME!.sys sha1
-		IF !BUILD_ERRORLEVEL! NEQ 0 GOTO :EOF
-		CALL :SignFile !PACKAGE_BIN_DIR!Release\amd64\!DRIVER_NAME!.dll sha1
-		IF !BUILD_ERRORLEVEL! NEQ 0 GOTO :EOF
-		CALL :SignFile !PACKAGE_BIN_DIR!Release\arm64\!DRIVER_NAME!.sys sha1
-		IF !BUILD_ERRORLEVEL! NEQ 0 GOTO :EOF
-		CALL :SignFile !PACKAGE_BIN_DIR!Release\arm64\!DRIVER_NAME!.dll sha1
-		IF !BUILD_ERRORLEVEL! NEQ 0 GOTO :EOF
 	)
 
 	SET CMDVAR_DEBUGMODE=true
@@ -399,6 +327,12 @@ GOTO :EOF
 	
 	CALL :Package_Setup
 	IF !BUILD_ERRORLEVEL! NEQ 0 GOTO CMDERROR
+
+	IF /I "!CMDVAR_TESTSIGNING!" NEQ "on" (
+		CALL :Package_Unsigned
+		IF !BUILD_ERRORLEVEL! NEQ 0 GOTO CMDERROR
+	)
+	CALL :SafeCleanDir "!PACKAGE_WORKING!"
 
 	GOTO :EOF
 )
@@ -425,21 +359,6 @@ GOTO :EOF
 	IF !BUILD_ERRORLEVEL! NEQ 0 GOTO :EOF
 	inf2cat /os:%~1 /driver:!PACKAGE_BIN_DIR!Release
 	IF !ERRORLEVEL! NEQ 0 SET BUILD_ERRORLEVEL=1
-GOTO :EOF
-
-:SubmitDriver
-	CALL submit.bat "!PACKAGE_ROOT_DIR!!DRIVER_NAME!.cab" "!DRIVER_NAME!" "!PACKAGE_BIN_DIR!"
-	SET _SUBMIT_RESULT_=!ERRORLEVEL!
-	IF !_SUBMIT_RESULT_! EQU 0 GOTO :EOF
-
-	:: No credentials on this machine, so the submission must be done by hand
-	IF !_SUBMIT_RESULT_! EQU 3 (
-		ECHO Submit package to microsoft and place result in package folder
-		PAUSE
-		GOTO :EOF
-	)
-	ECHO [SubmitDriver] submission failed.
-	SET BUILD_ERRORLEVEL=1
 GOTO :EOF
 
 :Package_Bin
@@ -471,7 +390,7 @@ GOTO :EOF
 	CD /D "!PACKAGE_WORKING!"
 
 	"!ZIP!" -tzip a -r "!PACKAGE_SAVE_DIR!!CMDVAR_PCKGNAME!.zip" ".\!CMDVAR_PCKGNAME!"
-	CALL :SafeDeleteDir ".\!CMDVAR_PCKGNAME!"
+	IF !ERRORLEVEL! NEQ 0 SET BUILD_ERRORLEVEL=1
 	POPD
 	
 GOTO :EOF
@@ -482,11 +401,15 @@ GOTO :EOF
 	CALL :SafeReCreateDir "!_WORKING_DIR!"
 
 	CALL :PackageText setup "!_WORKING_DIR!"
+	CALL :SafeCopy "!DIR_LIBUSB!src\install-filter-help.txt" "!_WORKING_DIR!"
 	
 	IF /I "!CMDVAR_TESTSIGNING!" EQU "on" (
 		CALL :SafeCopy "!PACKAGE_ROOT_DIR!cert\!CERT_FILE!" "!_WORKING_DIR!"
 	)
 	
+	:: The installer is made of the files in the release package. The path is
+	:: relative, so that sign_release.bat can make it again from the signed files.
+	SET CMDVAR_SETUP_BIN_DIR=..\!PACKAGE_BIN_NAME!-!VERSION!\bin\
 	CALL :TagEnv "filter-bin-setup.iss.in" "!_WORKING_DIR!filter-bin-setup.iss"
 	
 	PUSHD "!CD!"
@@ -495,7 +418,18 @@ GOTO :EOF
 	IF !ERRORLEVEL! NEQ 0 GOTO CMDERROR
 
 	CALL :SafeMove "!CMDVAR_PCKGNAME!.exe" "!PACKAGE_SAVE_DIR!"
-	DEL /Q "!_WORKING_DIR!*"
+	POPD
+GOTO :EOF
+
+::
+:: Packs the contents of all packages in one file, which is signed and packed
+:: again by sign_release.bat
+::
+:Package_Unsigned
+	PUSHD "!CD!"
+	CD /D "!PACKAGE_WORKING!"
+	"!ZIP!" -tzip a -r "!PACKAGE_SAVE_DIR!libusb-win32-unsigned-!VERSION!.zip" ".\*"
+	IF !ERRORLEVEL! NEQ 0 SET BUILD_ERRORLEVEL=1
 	POPD
 GOTO :EOF
 
@@ -610,7 +544,8 @@ GOTO :EOF
 		GOTO :EOF
 	)
 
-	"!CMDVAR_DLLTOOL!" --output-lib "%~1" --dllname "%~2" --input-def "%~3"
+	:: The library is for x86, also if dlltool has another default
+	"!CMDVAR_DLLTOOL!" -m i386 --as-flags=--32 --output-lib "%~1" --dllname "%~2" --input-def "%~3"
 	IF !ERRORLEVEL! NEQ 0 ECHO [WARNING] gcc dlltool tool failed.
 GOTO :EOF
 
@@ -716,6 +651,7 @@ GOTO :EOF
 			) ELSE (
 				SET _PVALUE=%%J
 			)
+			IF /I "!_PNAME!" EQU "VERSION_MICRO" IF DEFINED LIBUSB_VERSION_MICRO SET _PVALUE=!LIBUSB_VERSION_MICRO!
 			SET !_PNAME!=!_PVALUE!
 			SET CMDVAR_!_PNAME!=!_PVALUE!
 		)
@@ -804,7 +740,7 @@ GOTO :EOF
 
 ::
 :: Signs a file with the test certificate (testsigning=on) or with the
-:: certificate specified by cert_file (signfile=true).
+:: certificate specified by cert_file.
 :: params = file digest
 ::
 :SignFile
@@ -1006,8 +942,6 @@ ECHO              DIST also creates a test signed CAT file. The certificate is
 ECHO              placed in the cert directory [see make.cfg] and must be
 ECHO              installed on the machines that use the driver.
 ECHO              [Default = off]
-ECHO SIGNFILE     Sign the resulting binaries with the certificate CERT_FILE
-ECHO		  [Default = false]
 ECHO LOG_OUTPUT   Changes the log output type.  By default, console apps send log
 ECHO              messages to stderr, dlls and windows apps send log messages to 
 ECHO              OutputDebugString and kernel drivers send messages to 
@@ -1030,7 +964,9 @@ ECHO.
 ECHO PACKAGE USAGE: make.cmd PackageCommand "Option=Value"
 ECHO Package Commands:
 ECHO ALL       Build binaries for all architectures.
-ECHO DIST      Creates libusb-win32 dist packages.
+ECHO DIST      Creates libusb-win32 dist packages. These are not signed, unless
+ECHO           "testsigning=on" is used. Releases are built by GitHub Actions and
+ECHO           signed with sign_release.bat.
 ECHO.
 ECHO Additional Commands:
 ECHO CLEAN        Cleans all temporary files.

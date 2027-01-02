@@ -3,14 +3,11 @@
 ALL ARCHITECTURES:
   x86\@DRIVER_NAME@_x86.dll: x86 32-bit library. Must be renamed to @DRIVER_NAME@.dll!
     On 64 bit, Installs to Windows\syswow64\@DRIVER_NAME@.dll.
-    On 32 bit, Installs to Windows\system32\@DRIVER_NAME@.dll.
 
   x86\inf-wizard.exe: inf-wizard application with embedded libusb-win32
     v@VERSION@ binaries.
 
-X86 ONLY ARCHITECTURES:
-  x86\@DRIVER_NAME@.sys: x86 32-bit driver.
-    Installs to Windows\system32\drivers\@DRIVER_NAME@.sys
+Requires Windows 10 or later. There is no driver for x86 versions of Windows.
 
 AMD64-INTEL64 ONLY ARCHITECTURES:
   amd64\@DRIVER_NAME@.sys: x64 64-bit driver.
