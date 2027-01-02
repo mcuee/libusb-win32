@@ -2,13 +2,13 @@
 # [see libusb/ddk_make/setup_installed.bat]. There is no x86 driver, and the
 # drivers need Windows 10 or later.
 #
-# Every push to master also makes a release: 1.5.0, 1.5.1, 1.5.2 ...
+# Every push to master also makes a release: 1.5.0.1, 1.5.0.2, 1.5.0.3 ...
 # On the branch libusb-1.5 it is made with Actions > Build > Run workflow.
 # It is a pre-release with one unsigned package. To sign it, run this on the
 # machine that has the certificate:
-#   libusb\ddk_make\sign_release.bat 1.5.N
+#   libusb\ddk_make\sign_release.bat 1.5.0.N
 #
-# The first two numbers of the version are set in libusb/ddk_make/make.cfg.
+# The first three numbers of the version are set in libusb/ddk_make/make.cfg.
 name: Build
 
 on:
@@ -80,11 +80,11 @@ jobs:
           $cfg = Get-Content make.cfg -Raw
           $major = [regex]::Match($cfg, '(?m)^VERSION_MAJOR=(\d+)').Groups[1].Value
           $minor = [regex]::Match($cfg, '(?m)^VERSION_MINOR=(\d+)').Groups[1].Value
-          $nano = [regex]::Match($cfg, '(?m)^VERSION_NANO=(\d+)').Groups[1].Value
-          $used = @(git tag --list "release_$major.$minor.*" | ForEach-Object { [int]($_ -split '\.')[2] })
-          $micro = 0
-          if ($used.Count) { $micro = ($used | Measure-Object -Maximum).Maximum + 1 }
-          "LIBUSB_VERSION_MICRO=$micro" >> $env:GITHUB_ENV
+          $micro = [regex]::Match($cfg, '(?m)^VERSION_MICRO=(\d+)').Groups[1].Value
+          $used = @(git tag --list "release_$major.$minor.$micro.*" | ForEach-Object { [int]($_ -split '\.')[3] })
+          $nano = 0
+          if ($used.Count) { $nano = ($used | Measure-Object -Maximum).Maximum + 1 }
+          "LIBUSB_VERSION_NANO=$nano" >> $env:GITHUB_ENV
           "version=$major.$minor.$micro.$nano" >> $env:GITHUB_OUTPUT
           echo "Version $major.$minor.$micro.$nano"
 

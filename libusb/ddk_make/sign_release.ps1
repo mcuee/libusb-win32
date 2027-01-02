@@ -4,7 +4,7 @@
 # Signs a release that was built by GitHub Actions. Nothing is compiled.
 # Called by sign_release.bat:
 #
-#   sign_release.bat 1.5.3              downloads release 1.5.3 from GitHub
+#   sign_release.bat 1.5.0.3            downloads release 1.5.0.3 from GitHub
 #   sign_release.bat C:\dir\file.zip    uses a downloaded unsigned package
 #
 #   - Signs the programs, libraries and drivers
@@ -73,9 +73,8 @@ if ($SignedZip) { $SignedZip = (Resolve-Path -LiteralPath $SignedZip).ProviderPa
 
 # Get the unsigned package
 $packages = Join-Path $PSScriptRoot 'packages'
-if ($Release -match '^\d+\.\d+\.\d+(\.\d+)?$') {
+if ($Release -match '^\d+\.\d+\.\d+\.\d+$') {
     $version = $Release
-    if (-not $Matches[1]) { $version += '.0' }
     [void] (New-Item -ItemType Directory -Force -Path $packages)
     $zip = Join-Path $packages "libusb-win32-unsigned-$version.zip"
     $url = "https://github.com/$Repository/releases/download/release_$version/libusb-win32-unsigned-$version.zip"

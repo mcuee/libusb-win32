@@ -1,6 +1,6 @@
 V1.5.0.0 (12/27/2026) - RELEASE SERIES
 ==============================================
-* Releases are built by GitHub Actions. The third number is the release number: 1.5.N.0
+* Releases are built by GitHub Actions. The last number is the release number: 1.5.0.N
 * Windows 10 or later is required, and there is no x86 driver. The x86 DLL for
   32-bit programs is still included. Use 1.4 for Windows 7/8 or x86 Windows.
 * Fix installer on ARM64, which installed the x86 files
