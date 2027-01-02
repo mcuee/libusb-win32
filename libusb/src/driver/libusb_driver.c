@@ -534,7 +534,7 @@ NTSTATUS call_usbd_ex(libusb_device_t *dev, void *urb, ULONG control_code,
 
 	if(status == STATUS_PENDING)
 	{
-		_timeout.QuadPart = -(timeout * 10000);
+		_timeout.QuadPart = -((LONGLONG)timeout * 10000);
 
 		status = KeWaitForSingleObject(&event, Executive, KernelMode, FALSE, &_timeout);
 		if (status == STATUS_TIMEOUT)
@@ -548,8 +548,16 @@ NTSTATUS call_usbd_ex(libusb_device_t *dev, void *urb, ULONG control_code,
 				}
 			}
 			KeWaitForSingleObject(&event, Executive, KernelMode, FALSE, NULL);
-			io_status.Status = status;
-			USBERR0("request timed out\n");
+			/* Use the final status of the IRP, as it may have completed before
+			 * it could be cancelled. If it was cancelled, report a timeout.
+			 * Do not return STATUS_TIMEOUT, as it passes NT_SUCCESS().
+			 */
+			status = io_status.Status;
+			if (status == STATUS_CANCELLED)
+			{
+				status = STATUS_IO_TIMEOUT;
+			}
+			USBERR("request timed out, status = %08Xh\n", status);
 		}
 		else
 		{
